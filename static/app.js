@@ -3,6 +3,7 @@ const N_COLORS = 8;   // platform colours --c0..--c7, defined per theme in index
 const S = {
   cfg: null, map: null,
   cursor: 0, tracks: {}, color: {}, markers: {},
+  visible: [], groups: [], grouping: true,     // see layoutMarkers()
   T: 0, tMin: 0, tMax: 0, live: true, playing: null,
   trail: 6 * 3600,
 };
@@ -121,17 +122,119 @@ function render() {
   $('slider').value = T;
 
   const rows = [];
+  S.visible = [];
   for (const p of Object.keys(S.tracks).sort()) {
     const fx = S.tracks[p], i = fixAt(fx, T), m = S.markers[p];
-    if (i < 0) { m.remove(); continue; }
+    if (i < 0) continue;
     const [t, lon, lat] = fx[i], age = T - t, stale = age > S.cfg.staleSeconds;
-    m.setLngLat([lon, lat]).addTo(map);
+    m.setLngLat([lon, lat]);
     m.getElement().classList.toggle('stale', stale);
+    S.visible.push({ p, lngLat: [lon, lat], stale });
     rows.push(`<div class="row${stale ? ' stale' : ''}" data-p="${p}">
       <span class="sw" style="background:var(--c${S.color[p]})"></span><b>${p}</b><span class="age">${ago(age)}</span>
       <small>${lat.toFixed(4)}°, ${lon.toFixed(4)}° · ${fmt(t).slice(11)}</small></div>`);
   }
   $('list').innerHTML = rows.join('') || '<i>no fixes before this time</i>';
+  layoutMarkers();
+}
+
+// ---- Grouping: vessels whose marker + label would overlap on screen are drawn as one
+// numbered circle. Done here rather than with MapLibre's clustering so it needs no font
+// files and works with any basemap. Recomputed on every render and map move.
+const GROUP_MAX_ZOOM = 14;      // at this zoom and closer, never group
+const ctx2d = document.createElement('canvas').getContext('2d');
+const labelWidth = {};          // platform -> label width in px (same font as .mk span)
+
+const groupSize = n => Math.min(22 + 4 * Math.log2(n), 44);     // circle diameter, px
+
+// Screen rectangle covered by a lone marker + its label, or by a group circle (+ border).
+function vesselBox(p, x, y) {
+  if (!(p in labelWidth)) {
+    ctx2d.font = `600 12px ${getComputedStyle(document.body).fontFamily}`;
+    labelWidth[p] = ctx2d.measureText(p).width;
+  }
+  return { x0: x - 9, x1: x + 18 + labelWidth[p], y0: y - 10, y1: y + 10 };
+}
+function groupBox(n, x, y) {
+  const r = groupSize(n) / 2 + 4;
+  return { x0: x - r, x1: x + r, y0: y - r, y1: y + r };
+}
+const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+function setShown(marker, on) {
+  if (on !== !!marker._shown) { on ? marker.addTo(S.map) : marker.remove(); marker._shown = on; }
+}
+
+// Start with every vessel on its own, then keep merging any two items (vessels or groups)
+// whose boxes overlap until none do. A group sits at the mean screen position of its members.
+function cluster(vs) {
+  let items = vs.map(v => {
+    const { x, y } = S.map.project(v.lngLat);
+    return { members: [v], x, y, box: vesselBox(v.p, x, y) };
+  });
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i], b = items[j];
+        if (!overlap(a.box, b.box)) continue;
+        const na = a.members.length, nb = b.members.length, n = na + nb;
+        a.x = (a.x * na + b.x * nb) / n; a.y = (a.y * na + b.y * nb) / n;
+        a.members = a.members.concat(b.members);
+        a.box = groupBox(n, a.x, a.y);
+        items.splice(j, 1); j = i; merged = true;   // a grew: recheck it against everything after it
+      }
+    }
+  }
+  return items;
+}
+
+function layoutMarkers() {
+  const grouping = S.grouping && S.map.getZoom() < GROUP_MAX_ZOOM;
+  const items = grouping ? cluster(S.visible) : S.visible.map(v => ({ members: [v] }));
+  const single = new Set(items.filter(it => it.members.length === 1).map(it => it.members[0].p));
+  const groups = items.filter(it => it.members.length > 1);
+  for (const [p, m] of Object.entries(S.markers)) setShown(m, single.has(p));
+
+  // Reuse group markers; make more if needed, hide the rest.
+  while (S.groups.length < groups.length) {
+    const el = document.createElement('div');
+    el.className = 'grp';
+    const m = new maplibregl.Marker({ element: el });
+    el.onclick = () => {        // zoom in until the group splits
+      const b = new maplibregl.LngLatBounds();
+      m._members.forEach(v => b.extend(v.lngLat));
+      S.map.fitBounds(b, { padding: 100, maxZoom: GROUP_MAX_ZOOM, duration: 600 });
+    };
+    S.groups.push(m);
+  }
+  S.groups.forEach((m, i) => {
+    const g = groups[i];
+    if (!g) return setShown(m, false);
+    const vs = g.members;
+    m._members = vs;
+    const el = m.getElement();
+    el.textContent = vs.length;
+    el.title = vs.map(v => v.p).join('\n') + '\n(click to zoom in)';
+    el.classList.toggle('stale', vs.every(v => v.stale));
+    el.style.setProperty('--size', `${groupSize(vs.length)}px`);
+    m.setLngLat(S.map.unproject([g.x, g.y]));
+    setShown(m, true);
+  });
+}
+
+let layoutPending = false;      // at most one re-layout per frame while the map moves
+function scheduleLayout() {
+  if (layoutPending) return;
+  layoutPending = true;
+  requestAnimationFrame(() => { layoutPending = false; layoutMarkers(); });
+}
+
+function setGrouping(on) {
+  S.grouping = on;
+  $('group').classList.toggle('on', on);
+  try { localStorage.setItem('grouping', on ? 'on' : 'off'); } catch {}
+  if (S.map) layoutMarkers();
 }
 
 async function refresh() {
@@ -182,11 +285,16 @@ async function main() {
   S.cfg = await (await fetch('api/config')).json();
   setDark(document.documentElement.classList.contains('dark'));   // set before first paint (index.html)
   $('theme').onclick = () => setDark(!S.dark);
+  let grouping = true;
+  try { grouping = localStorage.getItem('grouping') !== 'off'; } catch {}
+  setGrouping(grouping);
+  $('group').onclick = () => setGrouping(!S.grouping);
   if (window.pmtiles) maplibregl.addProtocol('pmtiles', new pmtiles.Protocol().tile);
   S.map = new maplibregl.Map({ container: 'map', style: await baseStyle(S.cfg), center: [11.25, 57.55], zoom: 9 });
   S.map.addControl(new maplibregl.NavigationControl(), 'top-left');
   S.map.addControl(new maplibregl.ScaleControl({ unit: 'nautical' }));
   await new Promise(res => S.map.on('load', res));
+  S.map.on('move', scheduleLayout);
 
   if (!S.map.getSource('basemap') && !S.cfg.styleUrl && !S.cfg.tileUrl) {
     S.map.addSource('grid', { type: 'geojson', data: graticule() });

@@ -43,6 +43,11 @@
   .mk span { position:absolute; left:16px; top:-4px; white-space:nowrap; font-size:12px; font-weight:600;
              text-shadow:0 0 3px var(--mk-halo), 0 0 3px var(--mk-halo); color:var(--mk-fg); }
   .mk.stale { opacity:.45; border-style:dashed; }
+  /* a group of nearby vessels (app.js layoutMarkers) */
+  .grp { width:var(--size); height:var(--size); border-radius:50%; display:grid; place-items:center;
+         background:var(--panel); color:var(--fg); border:2px solid var(--fg); box-shadow:0 0 0 2px var(--mk-ring);
+         font-size:12px; font-weight:700; cursor:pointer; }
+  .grp.stale { opacity:.55; border-style:dashed; }
   #novendor { position:absolute; inset:0; display:none; place-items:center; padding:2em; text-align:center; }
 </style>
 </head>
@@ -67,6 +72,7 @@
         <option value="1e12">all</option>
       </select>
     </label>
+    <button id="group" class="on" title="Group vessels whose labels would overlap">GROUP</button>
     <button id="theme" title="Switch to dark mode">Dark</button>
   </div>
 </div>
