@@ -54,6 +54,68 @@ few missing URLs are logged in the app's terminal. If every tile is missing:
 - `TILE_SCHEME=tms`: the tileset numbers rows from the bottom (common for MBTiles exports)
 - `TILE_MAXZOOM=<n>`: the highest zoom the tileset has; MapLibre enlarges tiles beyond it
 
+## Run as a service (Linux, systemd)
+
+This starts the map at boot and restarts it whenever it stops. systemd runs it as a throwaway
+user that can't change anything except its track history in `/var/lib/vessel-map`. The steps
+assume the app goes in `/opt/vessel-map`; to use another folder, change the paths in
+`deploy/vessel-map.service` too.
+
+1. On a machine with internet, in the project folder: build everything the app needs (see
+   [Run](#run)), and download Flask so the target needs no internet either. Do this with the
+   same Python version (`python3 --version`) and CPU type (x86-64 or ARM) as the target:
+
+   ```bash
+   python get_vendor.py
+   python make_tiles.py
+   pip download -r requirements.txt -d wheels
+   ```
+
+2. Copy the app to the target. Leave out the venv (it only works in the folder it was made in)
+   and the tile-building downloads. If the target is another machine, copy the project folder
+   over first (or `rsync` to it over the network), then run this there in the project folder:
+
+   ```bash
+   sudo mkdir -p /opt/vessel-map/tiles
+   sudo rsync -a app.py ingest.py requirements.txt static deploy wheels /opt/vessel-map/
+   sudo cp tiles/basemap.pmtiles /opt/vessel-map/tiles/
+   sudo python3 -m venv /opt/vessel-map/venv
+   sudo /opt/vessel-map/venv/bin/pip install --no-index --find-links /opt/vessel-map/wheels -r requirements.txt
+   ```
+
+3. Tell it where the position files are. Settings go in `/etc/vessel-map.env`, one per line
+   (all settings are listed at the top of `app.py`):
+
+   ```bash
+   DATA_DIR=/srv/nav-data
+   ```
+
+   The files there must be readable by everyone. If they're only readable by a group, uncomment
+   `SupplementaryGroups=` in the service file and put that group's name there. Without
+   `DATA_DIR` it uses `/opt/vessel-map/data`, which you'd need to create.
+
+4. Install and start it:
+
+   ```bash
+   sudo cp /opt/vessel-map/deploy/vessel-map.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now vessel-map
+   ```
+
+   Open `http://<machine>:5000`. If a firewall is on, allow the port (e.g. `sudo ufw allow 5000/tcp`).
+
+| task | command |
+|---|---|
+| status | `systemctl status vessel-map` |
+| live log | `journalctl -u vessel-map -f` |
+| after changing settings or files | `sudo systemctl restart vessel-map` |
+| stop, and don't start at boot | `sudo systemctl disable --now vessel-map` |
+| clear the track history | stop it, `sudo rm /var/lib/vessel-map/tracks.sqlite*`, start it |
+
+To update the app, repeat step 2 and restart. The track history isn't touched. The log's
+"development server" warning is expected: Flask's built-in server is fine for a few browsers
+on a local network.
+
 ## Input formats
 
 CSV, one fix per row (column names are case-insensitive; aliases in `ingest.py`):
@@ -80,6 +142,7 @@ via temp file + rename (as `fake_data.py` does) so it's never read half-finished
 | `static/app.js` | map, tracks, markers, slider, playback, live mode |
 | `static/basemap-style.json` | basemap colours and layers |
 | `make_tiles.py`, `sea_tiles.yml` | build `tiles/basemap.pmtiles` |
+| `deploy/vessel-map.service` | systemd service (see above) |
 | `fake_data.py` | ship survey (CSV), 2 drifters (CSV), glider surfacing every 15 min (GeoJSON) |
 
 Delete `tracks.sqlite` to start with an empty history.

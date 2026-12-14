@@ -3,6 +3,7 @@
     python app.py            -> http://localhost:5000
 
 Settings (environment variables):
+    HOST, PORT      address to listen on                             (default: 0.0.0.0, 5000)
     DATA_DIR        folder with *.csv / *.geojson position files   (default: data)
     DB_PATH         SQLite file                                      (default: tracks.sqlite)
     PMTILES         offline basemap built by make_tiles.py           (default: tiles/basemap.pmtiles)
@@ -146,7 +147,12 @@ def fixes():
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
-    DATA_DIR.mkdir(exist_ok=True)
+    try:
+        DATA_DIR.mkdir(exist_ok=True)
+    except OSError as e:     # e.g. read-only under systemd; scanning starts once the folder exists
+        app.logger.warning("can't create DATA_DIR %s (%s); waiting for it to appear", DATA_DIR, e)
     ingest.scan(ingest.connect(DB_PATH), DATA_DIR)        # import what's there before serving
     ingest.start_background_scan(DB_PATH, DATA_DIR, every_s=10)
-    app.run(host="0.0.0.0", port=5000, threaded=True)    # no debug reloader: it would start two scanners
+    # Flask's built-in server, threaded: plenty for a handful of browsers on a local network.
+    # No debug reloader: it would start two scanners.
+    app.run(host=os.environ.get("HOST", "0.0.0.0"), port=int(os.environ.get("PORT", 5000)), threaded=True)
