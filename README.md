@@ -1,7 +1,15 @@
-# vessel-map: minimal offline situational-awareness map
+# onboard-map: Vessel and platform live locations
 
 Flask + SQLite backend, MapLibre GL JS frontend, time slider with playback.
 Reads position fixes from CSV/GeoJSON files in `data/`, rescans every 10 s, page refreshes every 30 s.
+
+
+See a live demo at http://callumrollo.com:5000/
+
+Requirements:
+
+- Python 3.9+
+- Java 21+
 
 ## Run
 
@@ -13,7 +21,7 @@ python fake_data.py         # terminal 1: 6 h of fake history, then a fix per mi
 python app.py               # terminal 2: http://localhost:5000
 ```
 
-`python fake_data.py --interval 10` gives faster updates for testing.
+Go to  http://localhost:5000 to see the map
 
 ## Basemap
 
@@ -32,27 +40,10 @@ python make_tiles.py --bounds 8,54.5,13.5,60   # one area only: min lon,lat,max 
 The result is one file, `tiles/basemap.pmtiles`, which the app serves itself, so no
 tileserver is needed. Zooming in past `--maxzoom` still works, with a coarser coastline. The
 build downloads ~1 GB into `tiles/data/sources/` (reused on later runs, safe to delete).
-The map's look is in `static/basemap-style.json` (editable with
-[Maputnik](https://maplibre.org/maputnik/)); labels can only use the fonts in `get_vendor.py`.
-That file is the default light theme. The dark theme (button at bottom right, remembered per
-browser) swaps in the colours in `DARK_PAINT` in `static/app.js`; panel and platform colours
-for both themes are CSS variables at the top of `static/index.html`.
 
-### Or point it at your own tileserver
 
-```bash
-TILE_URL="http://localhost:8080/styles/basic-preview/{z}/{x}/{y}.png" python app.py   # raster XYZ
-STYLE_URL="http://localhost:8080/styles/basic-preview/style.json" python app.py       # vector style
-```
+**N.B. do the above BEFORE GOING TO SEA to download the necessary libraries and tiles**
 
-Either one replaces the PMTiles basemap. With no basemap at all you get a plain lat/lon grid.
-
-Raster tiles are proxied through the app (`/tiles/z/x/y`), so the tileserver needs no
-CORS headers. Tiles it doesn't have are replaced by a transparent tile, and the first
-few missing URLs are logged in the app's terminal. If every tile is missing:
-
-- `TILE_SCHEME=tms`: the tileset numbers rows from the bottom (common for MBTiles exports)
-- `TILE_MAXZOOM=<n>`: the highest zoom the tileset has; MapLibre enlarges tiles beyond it
 
 ## Run as a service (Linux, systemd)
 
@@ -118,6 +109,8 @@ on a local network.
 
 ## Input formats
 
+Put data from whatever platforms you want to show in the `data` folder in one of the followinf formats:
+
 CSV, one fix per row (column names are case-insensitive; aliases in `ingest.py`):
 
 ```
@@ -146,3 +139,32 @@ via temp file + rename (as `fake_data.py` does) so it's never read half-finished
 | `fake_data.py` | ship survey (CSV), 2 drifters (CSV), glider surfacing every 15 min (GeoJSON) |
 
 Delete `tracks.sqlite` to start with an empty history.
+
+---------------------
+
+
+## Additional options
+
+The map's look is in `static/basemap-style.json` (editable with
+[Maputnik](https://maplibre.org/maputnik/)); labels can only use the fonts in `get_vendor.py`.
+That file is the default light theme. The dark theme (button at bottom right, remembered per
+browser) swaps in the colours in `DARK_PAINT` in `static/app.js`; panel and platform colours
+for both themes are CSS variables at the top of `static/index.html`.
+
+### Tiles from your own tileserver
+
+Useful if the vessel has a tileserver or you've tiled up ice imagery etc.
+
+```bash
+TILE_URL="http://localhost:8080/styles/basic-preview/{z}/{x}/{y}.png" python app.py   # raster XYZ
+STYLE_URL="http://localhost:8080/styles/basic-preview/style.json" python app.py       # vector style
+```
+
+Either one replaces the PMTiles basemap. With no basemap at all you get a plain lat/lon grid.
+
+Raster tiles are proxied through the app (`/tiles/z/x/y`), so the tileserver needs no
+CORS headers. Tiles it doesn't have are replaced by a transparent tile, and the first
+few missing URLs are logged in the app's terminal. If every tile is missing:
+
+- `TILE_SCHEME=tms`: the tileset numbers rows from the bottom (common for MBTiles exports)
+- `TILE_MAXZOOM=<n>`: the highest zoom the tileset has; MapLibre enlarges tiles beyond it
