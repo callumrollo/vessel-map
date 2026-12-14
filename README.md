@@ -1,4 +1,4 @@
-# onboard-map: Vessel and platform live locations
+# vessel-map: Vessel and platform live locations
 
 Flask + SQLite backend, MapLibre GL JS frontend, time slider with playback.
 Reads position fixes from CSV/GeoJSON files in `data/`, rescans every 10 s, page refreshes every 30 s.
