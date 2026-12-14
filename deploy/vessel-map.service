@@ -1,14 +1,14 @@
 # systemd service for vessel-map. Install: see "Run as a service" in README.md.
-# Assumes the app is in /opt/vessel-map; change WorkingDirectory and ExecStart if not.
+# Assumes the app is in /app/vessel-map; change WorkingDirectory and ExecStart if not.
 [Unit]
-Description=vessel-map situational-awareness map
+Description=vessel-map
 After=network.target
 # Never stop retrying (systemd's default gives up after 5 quick failures in a row).
 StartLimitIntervalSec=0
 
 [Service]
-WorkingDirectory=/opt/vessel-map
-ExecStart=/opt/vessel-map/venv/bin/python app.py
+WorkingDirectory=/app/vessel-map
+ExecStart=/app/vessel-map/venv/bin/python app.py
 
 # Runs as a throwaway user that systemd creates; it can read the system (including DATA_DIR,
 # if that's readable by everyone) but write only to its state directory, /var/lib/vessel-map,
@@ -16,11 +16,11 @@ ExecStart=/opt/vessel-map/venv/bin/python app.py
 #SupplementaryGroups=navdata
 DynamicUser=yes
 StateDirectory=vessel-map
-Environment=DB_PATH=/var/lib/vessel-map/tracks.sqlite
+Environment=DB_PATH=/app/vessel-map/tracks.sqlite
 Environment=PYTHONUNBUFFERED=1
 # Settings (DATA_DIR, PORT, ...; see the top of app.py), one NAME=value per line. They override
 # the lines above. The leading "-" means it's fine if the file doesn't exist.
-EnvironmentFile=-/etc/vessel-map.env
+EnvironmentFile=-/app/vessel-map.env
 
 # Come back after a crash, or anything else that stops it, and start at boot (see [Install]).
 Restart=always
