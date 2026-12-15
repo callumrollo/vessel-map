@@ -44,7 +44,7 @@ CONFIG = {
     "tileMaxZoom": int(os.environ.get("TILE_MAXZOOM", 22)),
     "styleUrl": os.environ.get("STYLE_URL", ""),
     "staleSeconds": float(os.environ.get("STALE_MINUTES", 20)) * 60,
-    "maxGapSeconds": 30 * 60,   # don't draw a track line across gaps longer than this
+    "maxGapSeconds": 2 * 60 * 60,   # don't draw a track line across gaps longer than this
     "refreshSeconds": 30,
 }
 HISTORY_S = float(os.environ.get("HISTORY_HOURS", 48)) * 3600
