@@ -4,12 +4,14 @@ const S = {
   cfg: null, map: null,
   cursor: 0, tracks: {}, color: {}, markers: {},
   visible: [], groups: [], grouping: true,     // see layoutMarkers()
+  current: {}, urls: {},                       // platform -> fix shown at slider time / link
   T: 0, tMin: 0, tMax: 0, live: true, playing: null,
   trail: 6 * 3600,
 };
 const $ = id => document.getElementById(id);
 const fmt = t => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);   // text -> safe HTML
 const ago = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
 
 if (!window.maplibregl) { $('novendor').style.display = 'grid'; throw new Error('maplibre-gl missing'); }
@@ -130,12 +132,36 @@ function render() {
     m.setLngLat([lon, lat]);
     m.getElement().classList.toggle('stale', stale);
     S.visible.push({ p, lngLat: [lon, lat], stale });
-    rows.push(`<div class="row${stale ? ' stale' : ''}" data-p="${p}">
-      <span class="sw" style="background:var(--c${S.color[p]})"></span><b>${p}</b><span class="age">${ago(age)}</span>
+    S.current[p] = { t, lon, lat, age, stale };
+    if (m.getPopup().isOpen()) m.getPopup().setDOMContent(popupContent(p));
+    rows.push(`<div class="row${stale ? ' stale' : ''}" data-p="${esc(p)}">
+      <span class="sw" style="background:var(--c${S.color[p]})"></span><b>${esc(p)}</b><span class="age">${ago(age)}</span>
       <small>${lat.toFixed(4)}°, ${lon.toFixed(4)}° · ${fmt(t).slice(11)}</small></div>`);
   }
   $('list').innerHTML = rows.join('') || '<i>no fixes before this time</i>';
   layoutMarkers();
+}
+
+// Popup shown when a vessel marker is clicked: name, fix time and position, and its link
+// (url column in the data) if it has one. Built with DOM methods: names and links come
+// from data files, so they must never be parsed as HTML.
+function popupContent(p) {
+  const c = S.current[p], div = document.createElement('div');
+  const line = (tag, text, cls) => {
+    const e = div.appendChild(document.createElement(tag));
+    e.textContent = text; if (cls) e.className = cls; return e;
+  };
+  line('b', p);
+  if (c) {
+    line('div', `${fmt(c.t)} · ${ago(c.age)} old`, c.stale ? 'stale' : '');
+    line('div', `${c.lat.toFixed(4)}°, ${c.lon.toFixed(4)}°`);
+  }
+  const url = S.urls[p];
+  if (url) {
+    const a = line('a', `${new URL(url).hostname} ↗`);
+    a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = url;
+  }
+  return div;
 }
 
 // ---- Grouping: vessels whose marker + label would overlap on screen are drawn as one
@@ -241,14 +267,18 @@ async function refresh() {
   try {
     const r = await (await fetch(`api/fixes?after=${S.cursor}`)).json();
     S.cursor = r.cursor;
+    S.urls = r.urls || {};
     let added = 0;
     for (const [p, fx] of Object.entries(r.fixes)) {
       if (!S.tracks[p]) {
         S.tracks[p] = [];
         S.color[p] = Object.keys(S.color).length % N_COLORS;
         const el = document.createElement('div');
-        el.className = 'mk'; el.style.background = `var(--c${S.color[p]})`; el.innerHTML = `<span>${p}</span>`;
-        S.markers[p] = new maplibregl.Marker({ element: el });
+        el.className = 'mk'; el.style.background = `var(--c${S.color[p]})`;
+        el.appendChild(document.createElement('span')).textContent = p;
+        const popup = new maplibregl.Popup({ offset: 12, maxWidth: '280px', className: 'vessel' });
+        popup.on('open', () => popup.setDOMContent(popupContent(p)));
+        S.markers[p] = new maplibregl.Marker({ element: el }).setPopup(popup);
       }
       const arr = S.tracks[p], late = arr.length && fx[0][0] < arr[arr.length - 1][0];
       arr.push(...fx); added += fx.length;

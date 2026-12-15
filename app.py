@@ -136,13 +136,14 @@ def fixes():
             args.append(time.time() - HISTORY_S)
         rows = con.execute(sql + " ORDER BY platform, t", args).fetchall()
         cursor = con.execute("SELECT COALESCE(MAX(rowid), 0) FROM fixes").fetchone()[0]
+        urls = dict(con.execute("SELECT platform, url FROM platform_urls"))   # small: send all
     finally:
         con.close()
 
     out = {}
     for _, platform, t, lon, lat in rows:
         out.setdefault(platform, []).append([t, round(lon, 6), round(lat, 6)])
-    return jsonify(cursor=max(cursor, after), now=time.time(), fixes=out)
+    return jsonify(cursor=max(cursor, after), now=time.time(), fixes=out, urls=urls)
 
 
 if __name__ == "__main__":

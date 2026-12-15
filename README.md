@@ -118,7 +118,10 @@ platform,time,lat,lon
 RV Skagerak,2026-12-10T14:16:00Z,57.5,11.161
 ```
 
-GeoJSON: a FeatureCollection of Points with `platform` and `time` properties.
+An optional `url` (or `link`, `href`) column adds a link to the vessel's popup (click its
+marker). Only http/https links are used; a vessel's newest fix with a link wins.
+
+GeoJSON: a FeatureCollection of Points with `platform` and `time` properties (and optionally `url`).
 If there's no platform column/property, the file name is used.
 Time can be ISO 8601 (no zone = UTC), epoch seconds or epoch ms.
 

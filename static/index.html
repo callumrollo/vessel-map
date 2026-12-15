@@ -48,6 +48,20 @@
          background:var(--panel); color:var(--fg); border:2px solid var(--fg); box-shadow:0 0 0 2px var(--mk-ring);
          font-size:12px; font-weight:700; cursor:pointer; }
   .grp.stale { opacity:.55; border-style:dashed; }
+  /* vessel popup (click a marker), themed */
+  .vessel .maplibregl-popup-content { background:var(--panel); color:var(--fg); font-size:13px;
+                                      padding:8px 28px 8px 10px; box-shadow:0 1px 6px #0004; }
+  .vessel .maplibregl-popup-content div { color:var(--muted); font-variant-numeric:tabular-nums; }
+  .vessel .maplibregl-popup-content div.stale { color:var(--warn); }
+  .vessel .maplibregl-popup-content a { display:inline-block; margin-top:4px; color:var(--accent); }
+  .vessel .maplibregl-popup-close-button { color:var(--muted); font-size:18px; }
+  .vessel.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+  .vessel[class*="anchor-top-"] .maplibregl-popup-tip { border-bottom-color:var(--panel); }
+  .vessel.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+  .vessel[class*="anchor-bottom-"] .maplibregl-popup-tip { border-top-color:var(--panel); }
+  .vessel.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color:var(--panel); }
+  .vessel.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color:var(--panel); }
+  .mk { cursor:pointer; }
   #novendor { position:absolute; inset:0; display:none; place-items:center; padding:2em; text-align:center; }
 </style>
 </head>
